@@ -5,6 +5,7 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
@@ -132,7 +134,7 @@ private fun blank(c: Char, size: Float, face: Typeface, spacing: Float): Float {
 @Composable
 private fun CurrentCard(weather: WeatherState, portrait: Boolean) = Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
     Box(Modifier.weight(1f), Alignment.Center) { weather.current?.let { Current(it, portrait) } ?: Missing(weather.fetch, "天気を\n取得できません") }
-    // The licence of the data asks for its source where it is shown. Level with the breed of the dog.
+    // The licence of the data asks for its source where it is shown. Level with the name of the dog.
     if (weather.days.isNotEmpty()) Text(
         "Open-Meteo.com", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1,
     )
@@ -162,20 +164,28 @@ private fun DogCard(state: DogState, onTap: () -> Unit, modifier: Modifier) {
     val dog = state.dog ?: return DogPlaceholder(state.status, onTap, modifier)
     val alpha by animateFloatAsState(if (state.status == DogStatus.LOADING) .4f else 1f, label = "photo")
     Card(onTap, modifier.semantics { onClick("別の写真にする", null) }, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceContainer)) {
-        Box(Modifier.weight(1f).fillMaxWidth().clip(MaterialTheme.shapes.medium), Alignment.Center) {
+        Box(Modifier.fillMaxSize(), Alignment.Center) {
             dog.image?.let { image ->
                 Image(remember(image) { image.asImageBitmap() }, "犬の写真", Modifier.fillMaxSize(), BiasAlignment(0f, -.6f), ContentScale.Crop, alpha)
             }
+            if (dog.breed.isNotEmpty()) Caption(dog.breed, Modifier.align(Alignment.BottomStart))
             if (state.status == DogStatus.LOADING) Loading()
             if (state.status == DogStatus.FAILED) Surface(
-                Modifier.align(Alignment.BottomCenter).padding(8.dp), MaterialTheme.shapes.small, MaterialTheme.colorScheme.inverseSurface, MaterialTheme.colorScheme.inverseOnSurface,
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp), MaterialTheme.shapes.small, MaterialTheme.colorScheme.inverseSurface, MaterialTheme.colorScheme.inverseOnSurface,
             ) { Text("写真を取得できません", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium) }
         }
-        if (dog.breed.isNotEmpty()) Text(
-            dog.breed, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
     }
+}
+
+/** Lies on the photo. The shade behind it keeps the text readable on a white dog, and fades out above. */
+@Composable
+private fun Caption(text: String, modifier: Modifier) {
+    val shade = MaterialTheme.colorScheme.scrim
+    Text(
+        text, modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, .5f to shade.copy(alpha = .6f), 1f to shade.copy(alpha = .75f)))
+            .padding(start = 16.dp, top = 24.dp, end = 16.dp, bottom = 4.dp),
+        MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** Four days are visible; the edge of the fifth shows that the rest is reached by scrolling sideways. */
