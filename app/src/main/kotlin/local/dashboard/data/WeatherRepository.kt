@@ -5,6 +5,9 @@ import java.time.Clock
 import java.time.LocalDate
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -38,8 +41,19 @@ class WeatherRepository(private val http: Http, private val store: Store, privat
         }
     }
 
-    suspend fun search(name: String): List<PlaceHit> {
-        val text = http.text("https://geocoding-api.open-meteo.com/v1/search?count=6&language=ja&name=" + URLEncoder.encode(name, "UTF-8"))
+    /**
+     * The service finds "大阪市" but not "大阪", and for "横浜" only small places of that name elsewhere.
+     * So Japanese names are also tried with each ending, and exact matches come first.
+     */
+    suspend fun search(name: String): List<PlaceHit> = coroutineScope {
+        val endings = if (JAPANESE.containsMatchIn(name)) "都市区町村".toList() else emptyList()
+        val typed = async { find(name) }
+        val completed = endings.map { ending -> async { find(name + ending).filter { it.place.name == name + ending } } }
+        (completed.awaitAll().flatten() + typed.await()).distinct().take(MAX_HITS)
+    }
+
+    private suspend fun find(name: String): List<PlaceHit> {
+        val text = http.text("https://geocoding-api.open-meteo.com/v1/search?count=$MAX_HITS&language=ja&name=" + URLEncoder.encode(name, "UTF-8"))
         val hits = JSONObject(text).optJSONArray("results") ?: return emptyList()
         return List(hits.length()) { i ->
             hits.getJSONObject(i).run {
@@ -68,5 +82,9 @@ class WeatherRepository(private val http: Http, private val store: Store, privat
         })
     }
 
-    private companion object { const val FILE = "weather.json" }
+    private companion object {
+        const val FILE = "weather.json"
+        const val MAX_HITS = 6
+        val JAPANESE = Regex("[\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}]")
+    }
 }

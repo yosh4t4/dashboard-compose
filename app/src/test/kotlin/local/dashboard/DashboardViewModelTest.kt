@@ -181,6 +181,26 @@ class DashboardViewModelTest {
         assertEquals(listOf(true, true, false, false, true, false), listOf(at(23, 23, 6), at(5, 23, 6), at(6, 23, 6), at(12, 0, 0), at(1, 0, 6), at(6, 0, 6)))
     }
 
+    @Test fun `places are found without their ending`() = runTest(dispatcher) {
+        fun place(name: String, area: String, lat: Double) = """{"name":"$name","admin1":"$area","country_code":"JP","latitude":$lat,"longitude":139.0}"""
+        val known = mapOf(
+            "東京都" to place("東京都", "東京都", 35.69), "横浜" to place("横浜", "青森県", 41.08),
+            "横浜市" to place("横浜市", "神奈川県", 35.43) + "," + place("横浜市児童遊園地", "神奈川県", 35.44),
+            "名古屋" to place("名古屋市", "愛知県", 35.18), "名古屋市" to place("名古屋市", "愛知県", 35.18),
+        )
+        val asked = mutableListOf<String>()
+        val places = WeatherRepository({ url ->
+            val name = java.net.URLDecoder.decode(url.substringAfter("&name="), "UTF-8").also { asked += it }
+            (known[name]?.let { """{"results":[$it]}""" } ?: "{}").encodeToByteArray()
+        }, Store(folder.resolve("p")), clock)
+        suspend fun labels(name: String) = places.search(name).map { it.label }
+        assertEquals(listOf("東京都・東京都"), labels("東京"))
+        assertEquals("the city comes first", listOf("横浜市・神奈川県", "横浜・青森県"), labels("横浜"))
+        assertEquals("no doubles", listOf("名古屋市・愛知県"), labels("名古屋"))
+        assertEquals(emptyList<String>(), labels("どこにもない"))
+        asked.clear(); labels("Paris"); assertEquals("only Japanese names get endings", listOf("Paris"), asked)
+    }
+
     @Test fun `settings are checked, saved and read again`() = runTest(dispatcher) {
         val vm = SettingsViewModel(settings, weather())
         vm.setUrls("ftp://x"); assertFalse(vm.save()); assertTrue(vm.draft.value.message.isNotEmpty())
