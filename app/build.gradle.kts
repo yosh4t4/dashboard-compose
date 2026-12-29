@@ -7,7 +7,7 @@ android {
     namespace = "local.dashboard"
     compileSdk = 36
     defaultConfig {
-        applicationId = "local.dashboard.compose" // installs beside the WebView version
+        applicationId = "local.dashboard.compose"
         minSdk = 26
         targetSdk = 33
         versionCode = 1
