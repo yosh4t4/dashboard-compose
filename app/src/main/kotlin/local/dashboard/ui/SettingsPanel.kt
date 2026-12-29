@@ -81,6 +81,7 @@ fun SettingsPanel(vm: SettingsViewModel, onClose: () -> Unit) {
                 Line {
                     OutlinedTextField(
                         draft.city, vm::setCity, Modifier.weight(1f), label = { Text("天気の場所") }, placeholder = { Text("例: 横浜") }, singleLine = true,
+                        trailingIcon = if (draft.searching) { { Loading("検索中", 24.dp) } } else null,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { vm.search() }),
                     )
                     FilledTonalButton(vm::search, Modifier.padding(top = 8.dp)) { Text("検索") }

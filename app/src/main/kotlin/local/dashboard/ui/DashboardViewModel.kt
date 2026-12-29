@@ -71,22 +71,25 @@ class DashboardViewModel(
     val settingsOpen: StateFlow<Boolean> = _settingsOpen.asStateFlow()
 
     private val forecast = MutableStateFlow<Forecast?>(null)
+    private val weatherFetch = MutableStateFlow(Fetch.LOADING)
+    private val calendarFetch = MutableStateFlow(Fetch.LOADING)
     private val events = MutableStateFlow<List<Ics.Event>>(emptyList())
 
-    val weather: StateFlow<WeatherState> = combine(forecast, _minute, settingsRepository.settings) { forecast, now, settings ->
-        if (forecast == null) return@combine WeatherState()
+    val weather: StateFlow<WeatherState> = combine(forecast, _minute, settingsRepository.settings, weatherFetch) { forecast, now, settings, fetch ->
+        if (forecast == null) return@combine WeatherState(fetch = fetch)
         val today = now.toLocalDate()
         WeatherState(
             current = if (clock.millis() - forecast.at < CURRENT_GOOD_FOR) CurrentWeather("${forecast.temperature}°", sky(forecast.code), settings.place.name) else null,
             days = forecast.days.filter { it.date >= today }.map { d ->
                 DayWeather(d.date, d.date == today, d.date.label(), sky(d.code), "${d.max}° / ${d.min}°", "雨 ${d.rain ?: "–"}%")
             },
+            fetch = fetch,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, WeatherState())
 
-    val plan: StateFlow<PlanState> = combine(events, _minute, settingsRepository.settings) { events, now, settings ->
+    val plan: StateFlow<PlanState> = combine(events, _minute, settingsRepository.settings, calendarFetch) { events, now, settings, fetch ->
         val configured = settings.calendarUrls.isNotEmpty()
-        PlanState(configured, planDays(if (configured) events else emptyList(), settings.trash, now, clock.zone, if (configured) 7 else 2))
+        PlanState(configured, planDays(if (configured) events else emptyList(), settings.trash, now, clock.zone, if (configured) 7 else 2), fetch)
     }.flowOn(background).stateIn(viewModelScope, SharingStarted.Eagerly, PlanState())
 
     private var nextWeather = 0L
@@ -101,11 +104,17 @@ class DashboardViewModel(
     /** What was saved last time is on the screen before the first download is done. */
     private val restored = viewModelScope.launch {
         forecast.value = weatherRepository.cached(settings.place)
-        events.value = calendarRepository.cached(settings.calendarUrls)
+        restoreCalendar()
         dogRepository.cached()?.let { saved ->
-            _dog.update { it.copy(dog = saved) }
+            _dog.value = DogState(saved, DogStatus.IDLE)
             if (clock.millis() - saved.at in 0 until DOG_EVERY) nextDog = saved.at + DOG_EVERY
         }
+    }
+
+    private suspend fun restoreCalendar() {
+        val saved = calendarRepository.cached(settings.calendarUrls)
+        events.value = saved.events
+        calendarFetch.value = if (saved.complete) Fetch.READY else Fetch.LOADING
     }
 
     init {
@@ -133,12 +142,15 @@ class DashboardViewModel(
 
     private fun refreshWeather() {
         weatherJob?.cancel()
+        weatherFetch.value = Fetch.LOADING
         weatherJob = viewModelScope.launch {
             attempt { weatherRepository.refresh(settings.place) }.onSuccess {
                 forecast.value = it
+                weatherFetch.value = Fetch.READY
                 _weatherNote.value = Note("天気 ${hourMinute(it.at)} 更新・Open-Meteo")
             }.onFailure { e ->
                 nextWeather = clock.millis() + RETRY_AFTER
+                weatherFetch.value = Fetch.FAILED
                 val old = forecast.value?.let { "（${hourMinute(it.at)} の情報）" }.orEmpty()
                 _weatherNote.value = Note("天気を更新できません：${e.shown()}$old", bad = true)
             }
@@ -147,10 +159,12 @@ class DashboardViewModel(
 
     private fun refreshCalendar() {
         calendarJob?.cancel()
+        if (calendarFetch.value != Fetch.READY) calendarFetch.value = Fetch.LOADING
         calendarJob = viewModelScope.launch {
             val urls = settings.calendarUrls
             val result = calendarRepository.refresh(urls)
             events.value = result.events
+            calendarFetch.value = if (result.complete) Fetch.READY else Fetch.FAILED
             if (result.error != null) nextCalendar = clock.millis() + RETRY_AFTER
             _calendarNote.value = when {
                 urls.isEmpty() -> Note()
@@ -164,14 +178,14 @@ class DashboardViewModel(
     private fun refreshDog(asked: Boolean) {
         if (dogJob?.isActive == true) return
         dogJob = viewModelScope.launch {
-            if (asked) _dog.update { it.copy(status = DogStatus.LOADING) }
+            if (asked || _dog.value.dog == null) _dog.update { it.copy(status = DogStatus.LOADING) }
             val next = attempt { dogRepository.next() }.getOrNull()
             if (next != null) {
-                _dog.value = DogState(next)
+                _dog.value = DogState(next, DogStatus.IDLE)
                 nextDog = clock.millis() + DOG_EVERY
             } else { // keep the previous photo until the next try
                 nextDog = clock.millis() + RETRY_AFTER
-                if (asked) launchFailureMessage()
+                if (_dog.value.dog == null) _dog.update { it.copy(status = DogStatus.FAILED) } else if (asked) launchFailureMessage()
             }
         }
     }
@@ -187,8 +201,9 @@ class DashboardViewModel(
     private suspend fun settingsChanged() {
         weatherJob?.cancel()
         calendarJob?.cancel()
+        weatherFetch.value = Fetch.LOADING
         forecast.value = weatherRepository.cached(settings.place)
-        events.value = calendarRepository.cached(settings.calendarUrls)
+        restoreCalendar()
         nextWeather = 0
         nextCalendar = 0
     }

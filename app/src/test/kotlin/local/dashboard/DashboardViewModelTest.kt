@@ -9,6 +9,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.TimeZone
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -26,6 +27,7 @@ import local.dashboard.data.Store
 import local.dashboard.data.WeatherRepository
 import local.dashboard.ui.DashboardViewModel
 import local.dashboard.ui.DogStatus
+import local.dashboard.ui.Fetch
 import local.dashboard.ui.SettingsViewModel
 import local.dashboard.ui.isNight
 import local.dashboard.domain.TrashDays
@@ -45,6 +47,7 @@ class DashboardViewModelTest {
     private val calendarUrl = "https://calendar.example/secret-address/basic.ics"
     private var start = Instant.parse("2027-01-06T03:00:00Z") // 12:00 in Tokyo, a Wednesday
     private var offline = false
+    private var gate: CompletableDeferred<Unit>? = null // holds every answer back
     private val requests: MutableList<String> = mutableListOf<String>()
 
     private val clock: Clock = object : Clock() {
@@ -54,6 +57,7 @@ class DashboardViewModelTest {
     }
     private val http: Http = Http { url ->
         requests += url
+        gate?.await()
         if (offline) throw IOException("cannot reach $url")
         when {
             "geocoding" in url -> """{"results":[{"name":"横浜市","admin1":"神奈川県","country":"日本","country_code":"JP","latitude":35.44778,"longitude":139.6425}]}"""
@@ -108,6 +112,34 @@ class DashboardViewModelTest {
         screen.cancel()
     }
 
+    @Test fun `the first start is loading, not empty`() = runTest(dispatcher) {
+        settings.save(Settings(calendarUrls = listOf(calendarUrl)))
+        val answers = CompletableDeferred<Unit>().also { gate = it }
+        val vm = model(); val screen = backgroundScope.launch { vm.run() }; pass(1000)
+        fun fetches() = listOf(vm.weather.value.fetch, vm.plan.value.fetch, vm.dog.value.status)
+        assertEquals(listOf(Fetch.LOADING, Fetch.LOADING, DogStatus.LOADING), fetches())
+        answers.complete(Unit); pass(1000)
+        assertEquals(listOf(Fetch.READY, Fetch.READY, DogStatus.IDLE), fetches())
+        gate = CompletableDeferred(); pass(15 * 60_000L)
+        assertEquals("updates stay silent", listOf(Fetch.READY, Fetch.READY, DogStatus.IDLE), fetches())
+        settings.save(Settings(calendarUrls = listOf(calendarUrl, "https://calendar.example/new.ics"))); pass(1000)
+        assertEquals("a calendar that was never read", Fetch.LOADING, vm.plan.value.fetch)
+        assertEquals("the known events stay", 1, vm.plan.value.days[0].events.size)
+        gate!!.complete(Unit); screen.cancel()
+    }
+
+    @Test fun `a failed first start says so and recovers`() = runTest(dispatcher) {
+        settings.save(Settings(calendarUrls = listOf(calendarUrl))); offline = true
+        val vm = model(); val screen = backgroundScope.launch { vm.run() }; pass(1000)
+        fun fetches() = listOf(vm.weather.value.fetch, vm.plan.value.fetch, vm.dog.value.status)
+        assertEquals(listOf(Fetch.FAILED, Fetch.FAILED, DogStatus.FAILED), fetches())
+        pass(10_000); assertEquals("the message stays until the next try", DogStatus.FAILED, vm.dog.value.status)
+        offline = false; vm.onTouch(); vm.onDogTap(); pass(1000)
+        assertEquals("a tap tries again", DogStatus.IDLE, vm.dog.value.status)
+        pass(2 * 60_000L); assertEquals(listOf(Fetch.READY, Fetch.READY, DogStatus.IDLE), fetches())
+        screen.cancel()
+    }
+
     @Test fun `starts offline with what was saved`() = runTest(dispatcher) {
         settings.save(Settings(calendarUrls = listOf(calendarUrl)))
         val first = backgroundScope.launch { model().run() }; pass(1000); first.cancel()
@@ -152,7 +184,8 @@ class DashboardViewModelTest {
     @Test fun `settings are checked, saved and read again`() = runTest(dispatcher) {
         val vm = SettingsViewModel(settings, weather())
         vm.setUrls("ftp://x"); assertFalse(vm.save()); assertTrue(vm.draft.value.message.isNotEmpty())
-        vm.setCity("横浜"); vm.search(); pass()
+        gate = CompletableDeferred(); vm.setCity("横浜"); vm.search(); pass(); assertTrue(vm.draft.value.searching)
+        gate!!.complete(Unit); pass(); assertFalse(vm.draft.value.searching)
         vm.pick(vm.draft.value.hits.single()); assertEquals("横浜市・神奈川県 を選びました", vm.draft.value.message)
         vm.setUrls("webcal://calendar.example/a.ics\n$calendarUrl"); vm.toggleBurn(java.time.DayOfWeek.WEDNESDAY); assertTrue(vm.save())
         val read = SettingsRepository(Store(folder)).settings.value

@@ -11,6 +11,9 @@ import local.dashboard.domain.isDayOff
 import local.dashboard.domain.on
 import java.time.ZoneId
 
+/** Where the content of a part of the screen is. While there is something to show, updates stay silent. */
+enum class Fetch { LOADING, READY, FAILED }
+
 data class Note(val text: String = "", val bad: Boolean = false)
 
 /** A date as the screen writes it: "12月29日" and "（火）", red on days off. */
@@ -20,16 +23,16 @@ fun LocalDate.label() = DateLabel("${monthValue}月${dayOfMonth}日", "（${"月
 
 data class CurrentWeather(val temperature: String, val sky: Sky, val place: String)
 data class DayWeather(val date: LocalDate, val today: Boolean, val label: DateLabel, val sky: Sky, val temperatures: String, val rain: String)
-data class WeatherState(val current: CurrentWeather? = null, val days: List<DayWeather> = emptyList())
+data class WeatherState(val current: CurrentWeather? = null, val days: List<DayWeather> = emptyList(), val fetch: Fetch = Fetch.LOADING)
 
 data class EventItem(val time: String, val allDay: Boolean, val title: String, val place: String, val past: Boolean)
 data class DayPlan(val prefix: String, val label: DateLabel, val trash: String?, val events: List<EventItem>)
 
-/** [configured] is false until a calendar has been registered. */
-data class PlanState(val configured: Boolean = true, val days: List<DayPlan> = emptyList())
+/** [configured] is false until a calendar has been registered. Unless [fetch] is READY, events may be missing. */
+data class PlanState(val configured: Boolean = true, val days: List<DayPlan> = emptyList(), val fetch: Fetch = Fetch.LOADING)
 
 enum class DogStatus { IDLE, LOADING, FAILED }
-data class DogState(val dog: Dog? = null, val status: DogStatus = DogStatus.IDLE)
+data class DogState(val dog: Dog? = null, val status: DogStatus = DogStatus.LOADING)
 
 /** The next seven days, including the empty ones. */
 fun planDays(events: List<Ics.Event>, trash: TrashDays, now: LocalDateTime, zone: ZoneId, count: Int = 7): List<DayPlan> {

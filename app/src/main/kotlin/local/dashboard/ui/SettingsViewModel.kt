@@ -22,7 +22,7 @@ import local.dashboard.domain.TrashDays
 /** What is typed in the settings, not saved yet. */
 data class SettingsDraft(
     val city: String, val place: Place, val urls: String, val trash: TrashDays, val nightStart: LocalTime, val nightEnd: LocalTime,
-    val hits: List<PlaceHit> = emptyList(), val message: String = "",
+    val hits: List<PlaceHit> = emptyList(), val message: String = "", val searching: Boolean = false,
 ) {
     /** Never prints the calendar addresses. */
     override fun toString() = "SettingsDraft"
@@ -50,11 +50,11 @@ class SettingsViewModel(private val settings: SettingsRepository, private val we
         val name = _draft.value.city.trim()
         if (name.isEmpty()) return
         search?.cancel()
-        _draft.update { it.copy(hits = emptyList(), message = "検索中…") }
+        _draft.update { it.copy(hits = emptyList(), message = "", searching = true) }
         search = viewModelScope.launch {
             attempt { weather.search(name) }.onSuccess { hits ->
-                _draft.update { it.copy(hits = hits, message = if (hits.isEmpty()) "見つかりません。「市」を付けるか、近くの大きな都市で試してください。" else "") }
-            }.onFailure { e -> _draft.update { it.copy(message = "検索できません：${e.shown()}") } }
+                _draft.update { it.copy(hits = hits, searching = false, message = if (hits.isEmpty()) "見つかりません。「市」を付けるか、近くの大きな都市で試してください。" else "") }
+            }.onFailure { e -> _draft.update { it.copy(searching = false, message = "検索できません：${e.shown()}") } }
         }
     }
 
