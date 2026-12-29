@@ -53,7 +53,7 @@ class SettingsViewModel(private val settings: SettingsRepository, private val we
         _draft.update { it.copy(hits = emptyList(), message = "", searching = true) }
         search = viewModelScope.launch {
             attempt { weather.search(name) }.onSuccess { hits ->
-                _draft.update { it.copy(hits = hits, searching = false, message = if (hits.isEmpty()) "見つかりません。「市」を付けるか、近くの大きな都市で試してください。" else "") }
+                _draft.update { it.copy(hits = hits, searching = false, message = if (hits.isEmpty()) "見つかりません。近くの大きな都市で試してください。" else "") }
             }.onFailure { e -> _draft.update { it.copy(searching = false, message = "検索できません：${e.shown()}") } }
         }
     }
