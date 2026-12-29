@@ -28,6 +28,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -57,28 +59,28 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDateTime
 
-/** Time, weather and dog. In portrait it is as high as its content. */
+/** Time with the settings button, weather and dog. In portrait it is as high as its content. */
 @Composable
-fun NowPane(vm: DashboardViewModel, forecast: LazyListState, portrait: Boolean, modifier: Modifier) {
+fun NowPane(vm: DashboardViewModel, forecast: LazyListState, portrait: Boolean, onSettings: () -> Unit, modifier: Modifier) {
     val weather by vm.weather.collectAsStateWithLifecycle()
     val dog by vm.dog.collectAsStateWithLifecycle()
-    val note by vm.weatherNote.collectAsStateWithLifecycle()
+    val problem by vm.weatherProblem.collectAsStateWithLifecycle()
     val minute by vm.minute.collectAsStateWithLifecycle()
     Column(modifier, Arrangement.spacedBy(GAP)) {
-        ClockBlock(minute, if (portrait) 168 else 174, Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp))
-        Row(if (portrait) Modifier.height(232.dp) else Modifier.weight(1f), Arrangement.spacedBy(GAP)) {
-            Panel(Modifier.weight(1f).fillMaxHeight()) { Box(Modifier.fillMaxSize(), Alignment.Center) { weather.current?.let { Current(it, portrait) } ?: Missing(weather.fetch, "天気を\n取得できません") } }
+        Box(Modifier.fillMaxWidth()) {
+            ClockBlock(minute, if (portrait) 168 else 174, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
+            FilledTonalIconButton(onSettings, Modifier.align(Alignment.TopEnd)) { Icon(GEAR, "設定") }
+        }
+        Row(if (portrait) Modifier.height(256.dp) else Modifier.weight(1f), Arrangement.spacedBy(GAP)) {
+            Panel(Modifier.weight(1f).fillMaxHeight()) { CurrentCard(weather, portrait) }
             DogCard(dog, vm::onDogTap, Modifier.weight(2f).fillMaxHeight())
         }
-        Column(verticalArrangement = Arrangement.spacedBy(if (portrait) 4.dp else NOTE_GAP)) {
-            Panel(Modifier.fillMaxWidth()) {
-                Box(Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 72.dp), Alignment.Center) {
-                    if (weather.days.isEmpty()) Missing(weather.fetch, "週間天気を取得できません") else Forecast(weather.days, forecast)
-                }
+        Panel(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 72.dp), Alignment.Center) {
+                if (weather.days.isEmpty()) Missing(weather.fetch, "週間天気を取得できません") else Forecast(weather.days, forecast)
             }
-            // In landscape it is level with the note and the button of the plan.
-            Box(Modifier.padding(horizontal = 16.dp).heightIn(min = if (portrait) 20.dp else NOTE_HEIGHT), Alignment.CenterStart) { NoteText(note) }
         }
+        Problem(problem)
     }
 }
 
@@ -125,6 +127,15 @@ private fun Modifier.lineBox(height: Dp) = height(height).wrapContentHeight(Alig
 private fun blank(c: Char, size: Float, face: Typeface, spacing: Float): Float {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size * 10; typeface = face; letterSpacing = spacing; fontFeatureSettings = EVEN_DIGITS }
     return Rect().also { paint.getTextBounds(c.toString(), 0, 1, it) }.left / 10f
+}
+
+@Composable
+private fun CurrentCard(weather: WeatherState, portrait: Boolean) = Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(Modifier.weight(1f), Alignment.Center) { weather.current?.let { Current(it, portrait) } ?: Missing(weather.fetch, "天気を\n取得できません") }
+    // The licence of the data asks for its source where it is shown. Level with the breed of the dog.
+    if (weather.days.isNotEmpty()) Text(
+        "Open-Meteo.com", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -197,7 +208,8 @@ private fun Forecast(days: List<DayWeather>, state: LazyListState) = LazyRow(Mod
     }
 }
 
+/** Why the cards above are out of date. Takes no space while all is well. */
 @Composable
-fun NoteText(note: Note, modifier: Modifier = Modifier) = Text(
-    note.text, modifier.heightIn(min = 20.dp), if (note.bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
-)
+fun Problem(text: String) {
+    if (text.isNotEmpty()) Text(text, Modifier.padding(horizontal = 16.dp), MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+}

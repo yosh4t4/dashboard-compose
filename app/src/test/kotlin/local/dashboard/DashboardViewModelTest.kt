@@ -87,7 +87,7 @@ class DashboardViewModelTest {
         val vm = model(); val screen = backgroundScope.launch { vm.run() }; pass(1000)
         assertEquals("10°", vm.weather.value.current!!.temperature)
         assertEquals(listOf("12° / 0° 雨 0%", "9° / 2° 雨 –%"), vm.weather.value.days.map { "${it.temperatures} ${it.rain}" })
-        assertEquals("天気 12:00 更新・Open-Meteo", vm.weatherNote.value.text)
+        assertEquals("", vm.weatherProblem.value)
         val today = vm.plan.value.days[0]
         assertEquals(7, vm.plan.value.days.size)
         assertEquals("燃えるゴミ", today.trash)
@@ -102,13 +102,13 @@ class DashboardViewModelTest {
         assertEquals(listOf(1, 1, 1), listOf("//api.open-meteo", "calendar.example", "dog.ceo/api").map(::count))
         pass(15 * 60_000L); assertEquals(listOf(1, 2, 1), listOf("//api.open-meteo", "calendar.example", "dog.ceo/api").map(::count))
         offline = true
-        pass(15 * 60_000L); assertTrue(vm.weatherNote.value.bad)
-        assertEquals("天気を更新できません：取得に失敗しました（12:00 の情報）", vm.weatherNote.value.text)
-        assertFalse("secret" in vm.calendarNote.value.text)
+        pass(15 * 60_000L); assertTrue(vm.weatherProblem.value.isNotEmpty())
+        assertEquals("天気を更新できません：取得に失敗しました（12:00 の情報）", vm.weatherProblem.value)
+        assertFalse("secret" in vm.calendarProblem.value)
         assertEquals("the last events stay", 1, vm.plan.value.days[0].events.size)
         offline = false
         // Ends inside 12:32, so the time is the same however late the other threads answer.
-        pass(150_000L); assertEquals("天気 12:32 更新・Open-Meteo", vm.weatherNote.value.text)
+        pass(150_000L); assertEquals("", vm.weatherProblem.value)
         screen.cancel()
     }
 
