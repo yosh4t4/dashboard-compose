@@ -7,9 +7,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,12 +41,16 @@ fun PlanPane(vm: DashboardViewModel, events: LazyListState, onSettings: () -> Un
     val plan by vm.plan.collectAsStateWithLifecycle()
     val note by vm.calendarNote.collectAsStateWithLifecycle()
     Column(modifier, Arrangement.spacedBy(NOTE_GAP)) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().clip(MaterialTheme.shapes.medium), events, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(plan.days) { i, day -> 
-                val fetch = if (plan.configured) plan.fetch else Fetch.READY
-                val failure = if (plan.days.all { it.events.isEmpty() }) "予定を取得できません" else "取得できていない予定があります"
-                DayCard(day, today = i == 0, fetch, failure, empty = if (plan.configured) "予定はありません" else if (i == 0) UNSET else null)
+        val fetch = if (plan.configured) plan.fetch else Fetch.READY
+        Box(Modifier.weight(1f).fillMaxWidth().clip(MaterialTheme.shapes.medium)) {
+            LazyColumn(Modifier.fillMaxSize(), events, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                itemsIndexed(plan.days) { i, day ->
+                    val failure = if (plan.days.all { it.events.isEmpty() }) "予定を取得できません" else "取得できていない予定があります"
+                    DayCard(day, today = i == 0, fetch, failure, empty = if (plan.configured) "予定はありません" else if (i == 0) UNSET else null)
+                }
             }
+            // One request fills all days, so one bar covers the whole list, without moving it.
+            if (fetch == Fetch.LOADING) LoadingBar(Modifier.fillMaxWidth())
         }
         Row(Modifier.padding(start = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             NoteText(note, Modifier.weight(1f))
@@ -77,7 +81,7 @@ private fun DayCard(day: DayPlan, today: Boolean, fetch: Fetch, failure: String,
             if (day.events.isEmpty() && empty != null && fetch == Fetch.READY) Text(empty, Modifier.padding(top = 8.dp), scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
             day.events.forEach { Event(it) }
             // Said once for all days; the others only leave out "no events".
-            if (today && fetch != Fetch.READY) Box(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 40.dp), Alignment.Center) { Missing(fetch, failure) }
+            if (today && fetch == Fetch.FAILED) Text(failure, Modifier.padding(top = 8.dp), scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

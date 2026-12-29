@@ -2,6 +2,7 @@ package local.dashboard.ui
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,10 +26,19 @@ fun Missing(fetch: Fetch, failure: String) {
     else Loading()
 }
 
-/** Appears after a moment, so content that is there almost at once does not make the screen flicker. */
 @Composable
-fun Loading(description: String = "読み込み中", size: Dp = 40.dp) {
+fun Loading(description: String = "読み込み中", size: Dp = 40.dp) = AfterAMoment {
+    CircularProgressIndicator(Modifier.size(size).semantics { contentDescription = description }, strokeWidth = size / 10)
+}
+
+/** For a whole list that is filled at once. */
+@Composable
+fun LoadingBar(modifier: Modifier) = AfterAMoment { LinearProgressIndicator(modifier.semantics { contentDescription = "読み込み中" }) }
+
+/** Content that is there almost at once does not make the screen flicker. */
+@Composable
+private fun AfterAMoment(content: @Composable () -> Unit) {
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(300); visible = true }
-    if (visible) CircularProgressIndicator(Modifier.size(size).semantics { contentDescription = description }, strokeWidth = size / 10)
+    if (visible) content()
 }
