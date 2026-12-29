@@ -76,7 +76,7 @@ fun SettingsPanel(vm: SettingsViewModel, onClose: () -> Unit) {
     // The scrim takes every touch, so nothing behind it reacts.
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = .6f)).clickable(null, null) {}.imePadding(), Alignment.Center) {
         Surface(Modifier.padding(12.dp).widthIn(max = 640.dp).fillMaxWidth(), MaterialTheme.shapes.extraLarge, MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 22.dp), Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(12.dp)) {
                 Text("設定", style = MaterialTheme.typography.headlineSmall)
                 Line {
                     OutlinedTextField(
@@ -92,14 +92,14 @@ fun SettingsPanel(vm: SettingsViewModel, onClose: () -> Unit) {
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri), minLines = 2, maxLines = 2,
                 )
                 // On a narrow screen the days move below the label together.
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Label("燃えるゴミ")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { DayOfWeek.entries.forEach { day -> DayChip(day, day in draft.trash.burn) { vm.toggleBurn(day) } } }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { DayOfWeek.entries.forEach { day -> DayChip(day, day in draft.trash.burn) { vm.toggleBurn(day) } } }
                 }
                 Line {
                     Label("燃えないゴミ")
-                    Choice("週", WEEKS, draft.trash.nonBurnWeeks, vm::setNonBurnWeeks, Modifier.width(210.dp))
-                    Choice("曜日", DayOfWeek.entries.map { it to "${it.kanji}曜日" }, draft.trash.nonBurnDay, vm::setNonBurnDay, Modifier.width(150.dp))
+                    Choice("週", WEEKS, draft.trash.nonBurnWeeks, vm::setNonBurnWeeks, Modifier.width(208.dp))
+                    Choice("曜日", DayOfWeek.entries.map { it to "${it.kanji}曜日" }, draft.trash.nonBurnDay, vm::setNonBurnDay, Modifier.width(152.dp))
                 }
                 Line {
                     Label("夜は暗くする")
@@ -117,7 +117,7 @@ fun SettingsPanel(vm: SettingsViewModel, onClose: () -> Unit) {
 }
 
 @Composable
-private fun Line(content: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically, content)
+private fun Line(content: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically, content)
 
 @Composable
 private fun Label(text: String) = Text(text, Modifier.width(96.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)

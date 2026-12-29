@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,7 +42,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -68,7 +73,7 @@ fun NowPane(vm: DashboardViewModel, forecast: LazyListState, portrait: Boolean, 
             DogCard(dog, vm::onDogTap, Modifier.weight(2f).fillMaxHeight())
         }
         Column(verticalArrangement = Arrangement.spacedBy(if (portrait) 4.dp else NOTE_GAP)) {
-            Panel(Modifier.fillMaxWidth()) { Forecast(weather.days, forecast, Modifier.padding(start = 16.dp, top = 10.dp, bottom = 10.dp).heightIn(min = 74.dp)) }
+            Panel(Modifier.fillMaxWidth()) { Forecast(weather.days, forecast, Modifier.padding(vertical = 12.dp).heightIn(min = 72.dp)) }
             // In landscape it is level with the note and the button of the plan.
             Box(Modifier.padding(horizontal = 16.dp).heightIn(min = if (portrait) 20.dp else NOTE_HEIGHT), Alignment.CenterStart) { NoteText(note) }
         }
@@ -94,7 +99,7 @@ private fun ClockBlock(now: LocalDateTime, size: Int, modifier: Modifier) {
             Text(
                 buildAnnotatedString {
                     append(label.text)
-                    withStyle(SpanStyle(if (label.off) scheme.error else scheme.onSurface)) { append(label.weekday) }
+                    withStyle(SpanStyle(if (label.off) scheme.dayOff else scheme.onSurface)) { append(label.weekday) }
                     withStyle(SpanStyle(scheme.onSurfaceVariant)) { append(" ${now.year}") }
                 },
                 style = MaterialTheme.typography.headlineMedium, maxLines = 1, softWrap = false,
@@ -102,7 +107,7 @@ private fun ClockBlock(now: LocalDateTime, size: Int, modifier: Modifier) {
             label.holiday?.let { HolidayBadge(it) }
         }
         Text(
-            time, Modifier.offset(x = CLOCK_LEFT.dp).padding(top = 6.dp).lineBox((size * 1.02f).dp), maxLines = 1, softWrap = false,
+            time, Modifier.offset(x = CLOCK_LEFT.dp).padding(top = 8.dp).lineBox((size * 1.02f).dp), maxLines = 1, softWrap = false,
             style = MaterialTheme.typography.displayLarge.evenDigits().copy(fontSize = size.sp, lineHeight = (size * 1.05f).sp, letterSpacing = CLOCK_SPACING.em, fontFamily = remember { FontFamily(light) }),
         )
     }
@@ -125,8 +130,8 @@ private fun blank(c: Char, size: Float, face: Typeface, spacing: Float): Float {
 private fun Current(now: CurrentWeather, portrait: Boolean) = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
     val type = MaterialTheme.typography
     SkyImage(now.sky.icon, Modifier.size(if (portrait) 84.dp else 64.dp))
-    Text(now.temperature, Modifier.lineBox(if (portrait) 64.dp else 52.dp), maxLines = 1, softWrap = false, style = (if (portrait) type.displayMedium else type.displaySmall).evenDigits())
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), itemVerticalAlignment = Alignment.Bottom) {
+    Text(now.temperature, Modifier.lineBox(if (portrait) 64.dp else 52.dp), maxLines = 1, softWrap = false, style = (if (portrait) type.displayLarge else type.displayMedium).evenDigits())
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), itemVerticalAlignment = Alignment.Bottom) {
         Text(now.sky.text, style = if (portrait) type.titleMedium else type.bodyLarge)
         Text(now.place, color = MaterialTheme.colorScheme.onSurfaceVariant, style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -144,36 +149,39 @@ private fun DogCard(state: DogState, onTap: () -> Unit, modifier: Modifier) {
             }
             if (state.status == DogStatus.LOADING) CircularProgressIndicator()
             if (state.status == DogStatus.FAILED) Surface(
-                Modifier.align(Alignment.BottomCenter).padding(10.dp), MaterialTheme.shapes.small, MaterialTheme.colorScheme.inverseSurface, MaterialTheme.colorScheme.inverseOnSurface,
-            ) { Text("写真を取得できません", Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium) }
+                Modifier.align(Alignment.BottomCenter).padding(8.dp), MaterialTheme.shapes.small, MaterialTheme.colorScheme.inverseSurface, MaterialTheme.colorScheme.inverseOnSurface,
+            ) { Text("写真を取得できません", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium) }
         }
         if (dog.breed.isNotEmpty()) Text(
-            dog.breed, Modifier.padding(horizontal = 16.dp, vertical = 5.dp), MaterialTheme.colorScheme.onSurfaceVariant,
+            dog.breed, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/** Four days are visible, the others are reached by scrolling sideways. */
+/** Four days are visible; the edge of the fifth shows that the rest is reached by scrolling sideways. */
 @Composable
-private fun Forecast(days: List<DayWeather>, state: LazyListState, modifier: Modifier) = LazyRow(modifier.fillMaxWidth(), state, flingBehavior = rememberSnapFlingBehavior(state)) {
+private fun Forecast(days: List<DayWeather>, state: LazyListState, modifier: Modifier) = LazyRow(modifier.fillMaxWidth(), state, PaddingValues(horizontal = 16.dp), flingBehavior = rememberSnapFlingBehavior(state)) {
     items(days, key = { it.date.toEpochDay() }) { day ->
         val scheme = MaterialTheme.colorScheme
         val type = MaterialTheme.typography
-        Column(Modifier.fillParentMaxWidth(.25f)) {
+        Column(Modifier.fillParentMaxWidth(.24f).semantics(mergeDescendants = true) {}) {
             Text(
                 buildAnnotatedString {
                     if (day.today) append("今日") else {
                         append("${day.date.dayOfMonth}日")
-                        withStyle(SpanStyle(if (day.label.off) scheme.error else scheme.onSurfaceVariant)) { append(day.label.weekday) }
+                        withStyle(SpanStyle(if (day.label.off) scheme.dayOff else scheme.onSurfaceVariant)) { append(day.label.weekday) }
                     }
                 },
                 color = scheme.onSurfaceVariant, style = type.titleSmall, maxLines = 1, softWrap = false,
             )
             Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                SkyImage(day.sky.icon, Modifier.size(34.dp))
+                SkyImage(day.sky.icon, Modifier.size(32.dp).semantics { contentDescription = day.sky.text; role = Role.Image })
                 Column {
-                    Text(day.temperatures, style = type.titleMedium.evenDigits(), maxLines = 1, softWrap = false)
+                    Text(
+                        day.temperatures, Modifier.padding(end = 4.dp), style = type.titleMedium.evenDigits(), maxLines = 1, softWrap = false,
+                        autoSize = TextAutoSize.StepBased(12.sp, type.titleMedium.fontSize, .5.sp), // long ones, such as -10° / -12°
+                    )
                     Text(day.rain, color = scheme.tertiary, style = type.bodyMedium, maxLines = 1, softWrap = false)
                 }
             }
