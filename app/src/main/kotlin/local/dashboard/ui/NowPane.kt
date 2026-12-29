@@ -1,0 +1,187 @@
+package local.dashboard.ui
+
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalDateTime
+
+/** Time, weather and dog. In portrait it is as high as its content. */
+@Composable
+fun NowPane(vm: DashboardViewModel, forecast: LazyListState, portrait: Boolean, modifier: Modifier) {
+    val weather by vm.weather.collectAsStateWithLifecycle()
+    val dog by vm.dog.collectAsStateWithLifecycle()
+    val note by vm.weatherNote.collectAsStateWithLifecycle()
+    val minute by vm.minute.collectAsStateWithLifecycle()
+    Column(modifier, Arrangement.spacedBy(GAP)) {
+        ClockBlock(minute, if (portrait) 168 else 174, Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp))
+        Row(if (portrait) Modifier.height(232.dp) else Modifier.weight(1f), Arrangement.spacedBy(GAP)) {
+            Panel(Modifier.weight(1f).fillMaxHeight()) { Box(Modifier.fillMaxSize(), Alignment.Center) { weather.current?.let { Current(it, portrait) } } }
+            DogCard(dog, vm::onDogTap, Modifier.weight(2f).fillMaxHeight())
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(if (portrait) 4.dp else NOTE_GAP)) {
+            Panel(Modifier.fillMaxWidth()) { Forecast(weather.days, forecast, Modifier.padding(start = 16.dp, top = 10.dp, bottom = 10.dp).heightIn(min = 74.dp)) }
+            // In landscape it is level with the note and the button of the plan.
+            Box(Modifier.padding(horizontal = 16.dp).heightIn(min = if (portrait) 20.dp else NOTE_HEIGHT), Alignment.CenterStart) { NoteText(note) }
+        }
+    }
+}
+
+@Composable
+fun Panel(modifier: Modifier, content: @Composable () -> Unit) =
+    Card(modifier, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceContainer)) { content() }
+
+@Composable
+private fun ClockBlock(now: LocalDateTime, size: Int, modifier: Modifier) {
+    val label = remember(now.toLocalDate()) { now.toLocalDate().label() }
+    val time = "%d:%02d".format(now.hour, now.minute)
+    val light = remember { Typeface.create("sans-serif-light", Typeface.NORMAL) }
+    val scheme = MaterialTheme.colorScheme
+    // Digits carry different blank space on their left, so line up the visible edges of the date and the time.
+    val shift = remember(time.first(), label.text.first(), size) {
+        blank(time.first(), size.toFloat(), light, CLOCK_SPACING) - blank(label.text.first(), 25f, Typeface.DEFAULT, 0f)
+    }
+    Column(modifier) {
+        Row(Modifier.offset(x = (CLOCK_LEFT + shift).dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Text(
+                buildAnnotatedString {
+                    append(label.text)
+                    withStyle(SpanStyle(if (label.off) scheme.error else scheme.onSurface)) { append(label.weekday) }
+                    withStyle(SpanStyle(scheme.onSurfaceVariant)) { append(" ${now.year}") }
+                },
+                style = MaterialTheme.typography.headlineMedium, maxLines = 1, softWrap = false,
+            )
+            label.holiday?.let { HolidayBadge(it) }
+        }
+        Text(
+            time, Modifier.offset(x = CLOCK_LEFT.dp).padding(top = 6.dp).lineBox((size * 1.02f).dp), maxLines = 1, softWrap = false,
+            style = MaterialTheme.typography.displayLarge.evenDigits().copy(fontSize = size.sp, lineHeight = (size * 1.05f).sp, letterSpacing = CLOCK_SPACING.em, fontFamily = remember { FontFamily(light) }),
+        )
+    }
+}
+
+private const val CLOCK_LEFT = -8f
+private const val CLOCK_SPACING = -.045f
+
+/** Gives big digits less height than the font asks for; it reserves room for accents they do not have. */
+private fun Modifier.lineBox(height: Dp) = height(height).wrapContentHeight(Alignment.CenterVertically, unbounded = true)
+
+/** Empty space left of the character's ink. */
+private fun blank(c: Char, size: Float, face: Typeface, spacing: Float): Float {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size * 10; typeface = face; letterSpacing = spacing; fontFeatureSettings = EVEN_DIGITS }
+    return Rect().also { paint.getTextBounds(c.toString(), 0, 1, it) }.left / 10f
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Current(now: CurrentWeather, portrait: Boolean) = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val type = MaterialTheme.typography
+    SkyImage(now.sky.icon, Modifier.size(if (portrait) 84.dp else 64.dp))
+    Text(now.temperature, Modifier.lineBox(if (portrait) 64.dp else 52.dp), maxLines = 1, softWrap = false, style = (if (portrait) type.displayMedium else type.displaySmall).evenDigits())
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), itemVerticalAlignment = Alignment.Bottom) {
+        Text(now.sky.text, style = if (portrait) type.titleMedium else type.bodyLarge)
+        Text(now.place, color = MaterialTheme.colorScheme.onSurfaceVariant, style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A tap anywhere on the card fetches another photo. */
+@Composable
+private fun DogCard(state: DogState, onTap: () -> Unit, modifier: Modifier) {
+    val dog = state.dog ?: return Spacer(modifier)
+    val alpha by animateFloatAsState(if (state.status == DogStatus.LOADING) .4f else 1f, label = "photo")
+    Card(onTap, modifier.semantics { onClick("別の写真にする", null) }, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceContainer)) {
+        Box(Modifier.weight(1f).fillMaxWidth().clip(MaterialTheme.shapes.medium), Alignment.Center) {
+            dog.image?.let { image ->
+                Image(remember(image) { image.asImageBitmap() }, "犬の写真", Modifier.fillMaxSize(), BiasAlignment(0f, -.6f), ContentScale.Crop, alpha)
+            }
+            if (state.status == DogStatus.LOADING) CircularProgressIndicator()
+            if (state.status == DogStatus.FAILED) Surface(
+                Modifier.align(Alignment.BottomCenter).padding(10.dp), MaterialTheme.shapes.small, MaterialTheme.colorScheme.inverseSurface, MaterialTheme.colorScheme.inverseOnSurface,
+            ) { Text("写真を取得できません", Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium) }
+        }
+        if (dog.breed.isNotEmpty()) Text(
+            dog.breed, Modifier.padding(horizontal = 16.dp, vertical = 5.dp), MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Four days are visible, the others are reached by scrolling sideways. */
+@Composable
+private fun Forecast(days: List<DayWeather>, state: LazyListState, modifier: Modifier) = LazyRow(modifier.fillMaxWidth(), state, flingBehavior = rememberSnapFlingBehavior(state)) {
+    items(days, key = { it.date.toEpochDay() }) { day ->
+        val scheme = MaterialTheme.colorScheme
+        val type = MaterialTheme.typography
+        Column(Modifier.fillParentMaxWidth(.25f)) {
+            Text(
+                buildAnnotatedString {
+                    if (day.today) append("今日") else {
+                        append("${day.date.dayOfMonth}日")
+                        withStyle(SpanStyle(if (day.label.off) scheme.error else scheme.onSurfaceVariant)) { append(day.label.weekday) }
+                    }
+                },
+                color = scheme.onSurfaceVariant, style = type.titleSmall, maxLines = 1, softWrap = false,
+            )
+            Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                SkyImage(day.sky.icon, Modifier.size(34.dp))
+                Column {
+                    Text(day.temperatures, style = type.titleMedium.evenDigits(), maxLines = 1, softWrap = false)
+                    Text(day.rain, color = scheme.tertiary, style = type.bodyMedium, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun NoteText(note: Note, modifier: Modifier = Modifier) = Text(
+    note.text, modifier.heightIn(min = 20.dp), if (note.bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+)
