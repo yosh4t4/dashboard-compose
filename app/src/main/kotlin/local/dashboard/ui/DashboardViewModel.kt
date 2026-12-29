@@ -58,11 +58,11 @@ class DashboardViewModel(
     private val _night = MutableStateFlow(false)
     val night: StateFlow<Boolean> = _night.asStateFlow()
 
-    private val _weatherNote = MutableStateFlow(Note())
-    val weatherNote: StateFlow<Note> = _weatherNote.asStateFlow()
+    private val _weatherProblem = MutableStateFlow("")
+    val weatherProblem: StateFlow<String> = _weatherProblem.asStateFlow()
 
-    private val _calendarNote = MutableStateFlow(Note())
-    val calendarNote: StateFlow<Note> = _calendarNote.asStateFlow()
+    private val _calendarProblem = MutableStateFlow("")
+    val calendarProblem: StateFlow<String> = _calendarProblem.asStateFlow()
 
     private val _dog = MutableStateFlow(DogState())
     val dog: StateFlow<DogState> = _dog.asStateFlow()
@@ -147,12 +147,12 @@ class DashboardViewModel(
             attempt { weatherRepository.refresh(settings.place) }.onSuccess {
                 forecast.value = it
                 weatherFetch.value = Fetch.READY
-                _weatherNote.value = Note("天気 ${hourMinute(it.at)} 更新・Open-Meteo")
+                _weatherProblem.value = ""
             }.onFailure { e ->
                 nextWeather = clock.millis() + RETRY_AFTER
                 weatherFetch.value = Fetch.FAILED
                 val old = forecast.value?.let { "（${hourMinute(it.at)} の情報）" }.orEmpty()
-                _weatherNote.value = Note("天気を更新できません：${e.shown()}$old", bad = true)
+                _weatherProblem.value = "天気を更新できません：${e.shown()}$old"
             }
         }
     }
@@ -166,11 +166,7 @@ class DashboardViewModel(
             events.value = result.events
             calendarFetch.value = if (result.complete) Fetch.READY else Fetch.FAILED
             if (result.error != null) nextCalendar = clock.millis() + RETRY_AFTER
-            _calendarNote.value = when {
-                urls.isEmpty() -> Note()
-                result.error != null -> Note("予定を更新できません：${result.error}", bad = true)
-                else -> Note("予定 ${hourMinute(clock.millis())} 更新")
-            }
+            _calendarProblem.value = if (result.error != null) "予定を更新できません：${result.error}" else ""
         }
     }
 

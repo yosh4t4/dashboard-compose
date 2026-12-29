@@ -31,9 +31,6 @@ import kotlinx.coroutines.launch
 
 /** Space around and between the cards. */
 val GAP = 12.dp
-/** The line below the cards: when the data was updated, and the settings button. */
-val NOTE_GAP = 8.dp
-val NOTE_HEIGHT = 36.dp
 private const val BACK_TO_TODAY_AFTER = 30_000L
 
 @Composable
@@ -56,11 +53,11 @@ fun DashboardScreen(dashboard: DashboardViewModel, settings: SettingsViewModel) 
         BoxWithConstraints(Modifier.fillMaxSize().alpha(if (night) .38f else 1f)) {
             val openSettings = { settings.reset(); dashboard.openSettings() }
             if (maxWidth > maxHeight) Row(Modifier.padding(GAP), Arrangement.spacedBy(GAP)) {
-                NowPane(dashboard, forecast, portrait = false, Modifier.weight(55f).fillMaxHeight())
-                PlanPane(dashboard, events, openSettings, Modifier.weight(45f).fillMaxHeight())
+                NowPane(dashboard, forecast, portrait = false, openSettings, Modifier.weight(55f).fillMaxHeight())
+                PlanPane(dashboard, events, Modifier.weight(45f).fillMaxHeight())
             } else Column(Modifier.padding(GAP), Arrangement.spacedBy(GAP)) {
-                NowPane(dashboard, forecast, portrait = true, Modifier.fillMaxWidth())
-                PlanPane(dashboard, events, openSettings, Modifier.weight(1f).fillMaxWidth())
+                NowPane(dashboard, forecast, portrait = true, openSettings, Modifier.fillMaxWidth())
+                PlanPane(dashboard, events, Modifier.weight(1f).fillMaxWidth())
             }
         }
         if (settingsOpen) SettingsPanel(settings, onClose = dashboard::closeSettings)

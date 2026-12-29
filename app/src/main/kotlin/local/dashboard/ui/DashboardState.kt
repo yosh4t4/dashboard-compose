@@ -14,8 +14,6 @@ import java.time.ZoneId
 /** Where the content of a part of the screen is. While there is something to show, updates stay silent. */
 enum class Fetch { LOADING, READY, FAILED }
 
-data class Note(val text: String = "", val bad: Boolean = false)
-
 /** A date as the screen writes it: "12月29日" and "（火）", red on days off. */
 data class DateLabel(val text: String, val weekday: String, val off: Boolean, val holiday: String?)
 

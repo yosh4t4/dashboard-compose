@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,12 +32,12 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-/** The coming days, one card each, with the settings button below. */
+/** The coming days, one card each. */
 @Composable
-fun PlanPane(vm: DashboardViewModel, events: LazyListState, onSettings: () -> Unit, modifier: Modifier) {
+fun PlanPane(vm: DashboardViewModel, events: LazyListState, modifier: Modifier) {
     val plan by vm.plan.collectAsStateWithLifecycle()
-    val note by vm.calendarNote.collectAsStateWithLifecycle()
-    Column(modifier, Arrangement.spacedBy(NOTE_GAP)) {
+    val problem by vm.calendarProblem.collectAsStateWithLifecycle()
+    Column(modifier, Arrangement.spacedBy(GAP)) {
         val fetch = if (plan.configured) plan.fetch else Fetch.READY
         Box(Modifier.weight(1f).fillMaxWidth().clip(MaterialTheme.shapes.medium)) {
             LazyColumn(Modifier.fillMaxSize(), events, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -52,14 +49,11 @@ fun PlanPane(vm: DashboardViewModel, events: LazyListState, onSettings: () -> Un
             // One request fills all days, so one bar covers the whole list, without moving it.
             if (fetch == Fetch.LOADING) LoadingBar(Modifier.fillMaxWidth())
         }
-        Row(Modifier.padding(start = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-            NoteText(note, Modifier.weight(1f))
-            FilledTonalButton(onSettings, Modifier.height(NOTE_HEIGHT), contentPadding = PaddingValues(horizontal = 20.dp)) { Text("設定") }
-        }
+        Problem(problem)
     }
 }
 
-private const val UNSET = "カレンダーは未設定です。右下の「設定」からURLを登録すると、予定が表示されます。"
+private const val UNSET = "カレンダーは未設定です。時計の右上の歯車からURLを登録すると、予定が表示されます。"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
